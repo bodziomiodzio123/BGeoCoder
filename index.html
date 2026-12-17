@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Współrzędne i wysokość z adresu</title>
+    <style>
+        body { font-family: sans-serif; max-width: 500px; margin: 50px auto; padding: 20px; }
+        input { width: 100%; padding: 10px; font-size: 16px; box-sizing: border-box; margin-bottom: 10px; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
+        #wynik { margin-top: 20px; font-size: 20px; font-weight: bold; font-family: monospace; background: #f4f4f4; padding: 15px; border-radius: 5px; }
+        #wysokosc { margin-top: 10px; font-size: 16px; font-weight: bold; color: #2c5282; }
+        #szczegoly { margin-top: 8px; font-size: 12px; color: #555; }
+    </style>
+</head>
+<body>
+
+    <h2>Zamień adres na współrzędne</h2>
+    <input type="text" id="adres" placeholder="Np. Olsztyn, Szmaragdowa 2e" onkeydown="if(event.key==='Enter') szukaj()">
+    <button onclick="szukaj()">Pobierz współrzędne</button>
+    <button onclick="kopiuj()" id="btnKopiuj" style="display:none;">Kopiuj współrzędne</button>
+
+    <div id="wynik" style="display:none;"></div>
+    <div id="wysokosc" style="display:none;"></div>
+    <div id="szczegoly"></div>
+
+    <script>
+        async function szukaj() {
+            const adres = document.getElementById('adres').value.trim();
+            const wynikDiv = document.getElementById('wynik');
+            const wysokoscDiv = document.getElementById('wysokosc');
+            const szczegolyDiv = document.getElementById('szczegoly');
+            const btnKopiuj = document.getElementById('btnKopiuj');
+
+            if (!adres) return;
+
+            wynikDiv.style.display = 'block';
+            wynikDiv.textContent = 'Szukam...';
+            wysokoscDiv.style.display = 'none';
+            szczegolyDiv.textContent = '';
+            btnKopiuj.style.display = 'none';
+
+            try {
+                // 1. Pobieranie współrzędnych z Photon (OpenStreetMap)
+                const geoHost = ["https://photon", "komoot", "io"].join(".") + "/api/";
+                const geoUrl = `${geoHost}?q=${encodeURIComponent(adres)}&limit=1`;
+                const geoResponse = await fetch(geoUrl);
+                
+                if (!geoResponse.ok) throw new Error(`HTTP ${geoResponse.status}`);
+                const geoData = await geoResponse.json();
+
+                if (geoData.features && geoData.features.length > 0) {
+                    const feature = geoData.features[0];
+                    const lon = parseFloat(feature.geometry.coordinates[0]).toFixed(5);
+                    const lat = parseFloat(feature.geometry.coordinates[1]).toFixed(5);
+                    
+                    const props = feature.properties;
+                    const opis = [props.name, props.street, props.housenumber, props.city, props.country]
+                        .filter(Boolean)
+                        .join(', ');
+
+                    wynikDiv.textContent = `${lat} ${lon}`;
+                    szczegolyDiv.textContent = `Dopasowano: ${opis}`;
+                    btnKopiuj.style.display = 'inline-block';
+
+                    // 2. Pobieranie wysokości terenu z Open-Meteo Elevation API
+                    wysokoscDiv.style.display = 'block';
+                    wysokoscDiv.textContent = 'Pobieram wysokość...';
+
+                    const elevHost = ["https://api", "open-meteo", "com"].join(".") + "/v1/elevation";
+                    const elevUrl = `${elevHost}?latitude=${lat}&longitude=${lon}`;
+                    const elevResponse = await fetch(elevUrl);
+
+                    if (elevResponse.ok) {
+                        const elevData = await elevResponse.json();
+                        if (elevData.elevation && elevData.elevation.length > 0) {
+                            wysokoscDiv.textContent = `Wysokość terenu: ${elevData.elevation[0]} m n.p.m.`;
+                        } else {
+                            wysokoscDiv.textContent = 'Brak danych o wysokości.';
+                        }
+                    } else {
+                        wysokoscDiv.textContent = 'Nie udało się pobrać wysokości.';
+                    }
+
+                } else {
+                    wynikDiv.textContent = 'Nie znaleziono adresu.';
+                }
+            } catch (error) {
+                wynikDiv.textContent = `Błąd: ${error.message}`;
+            }
+        }
+
+        function kopiuj() {
+            const tekst = document.getElementById('wynik').textContent;
+            navigator.clipboard.writeText(tekst);
+            alert('Skopiowano: ' + tekst);
+        }
+    </script>
+
+</body>
+</html>
